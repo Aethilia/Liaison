@@ -830,3 +830,6 @@ dialog.ext-dialog { width: min(560px, 94vw); }
 .nsv-ajout-cmd select { flex: 1; min-width: 120px; }
 .nsv-ajout-cmd .nsv-nb { flex: 0 0 56px; text-align: center; }
 .nsv-ajout-cmd input[type=text] { flex: 1 1 120px; }
+.nsv-histo-btn { margin-top: 8px; align-self: flex-start; display: inline-flex; gap: 6px; }
+.nsv-chevron { font-size: 10px; color: #64748b; }
+.nsv-histo { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #e2e8f0; }
