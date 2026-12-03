@@ -107,14 +107,15 @@ function popCommandes() {
       }, x.label))),
       h('button', { class: 'o-btn rm', title: 'Supprimer (erreur de saisie)', onclick: () => nsvAction(api.nsvSupprimer(c.id), 'Commande supprimée.') }, icon('x', 12)));
   };
-  const aFaire = nsvState.commandes.filter((c) => c.etat === 'a-faire');
-  const histo = nsvState.commandes.filter((c) => c.etat !== 'a-faire')
+  // Seules les commandes faites vont dans l'historique ; à faire et non réalisées restent affichées.
+  const aFaire = nsvState.commandes.filter((c) => c.etat !== 'faite');
+  const histo = nsvState.commandes.filter((c) => c.etat === 'faite')
     .sort((a, b) => String(b.majLe || b.creeLe).localeCompare(String(a.majLe || a.creeLe)));
   return h('div', { class: 'imp-pop nsv-pop nsv-pop-cmd', onclick: (e) => e.stopPropagation() },
     h('div', { class: 'nsv-titre' }, 'Commandes de bennes', h('small', {}, 'historique · vu par tous les services')),
     h('div', { class: 'imp-ajout nsv-ajout-cmd' }, nb, choix, autre, date, h('button', { class: 'btn small primary', onclick: ajouter }, icon('plus', 13), 'Ajouter')),
     aFaire.length ? h('div', { class: 'nsv-cmd-liste' }, aFaire.map(ligne)) : h('p', { class: 'muted imp-vide' }, 'Aucune commande en attente.'),
-    // Commandes faites ou non réalisées : rangées dans l'historique, ouvert sur demande.
+    // Commandes faites : rangées dans l'historique, affiché seulement au clic sur le bouton.
     histo.length ? h('button', { class: 'btn small ghost nsv-histo-btn', 'aria-expanded': String(nsvState.histo),
       onclick: () => { nsvState.histo = !nsvState.histo; renderNotesService(); } },
     icon('clock', 13), `Historique (${histo.length})`, h('span', { class: 'nsv-chevron' }, nsvState.histo ? '▴' : '▾')) : null,
