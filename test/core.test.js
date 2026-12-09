@@ -756,10 +756,10 @@ test('planning : import Excel à partir d\'une date (identiques, vides remplies,
   assert.deepEqual(a.noms.map((x) => [x.nom, x.choix]), [['LAMRANI', `id:${id('LAMRINI')}`], ['NOUVEAU', 'nouveau']]);
   assert.deepEqual(a.conflits.map((x) => [x.date, x.liaison.code, x.excel ? x.excel.code : null]).sort(), [['2026-12-14', 'MAL', null], ['2026-12-15', 'CP', 'FOR']]);
   assert.equal(a.identiques, 1);
-  assert.deepEqual(a.incomprises.map((x) => x.texte), ['machin ?']);
+  assert.deepEqual(a.incomprises.map((x) => [x.texte, x.nb]), [['machin ?', 1]]);
   assert.deepEqual(a.absents.map((x) => x.nom), ['THOMAS']);
   // Par défaut on garde Liaison ; ici on prend l'Excel pour le 15/12.
-  const r = p.appliquerImport(d, '2026-12-14', { conflits: { 'VADALA|2026-12-15': 'excel' }, incomprises: { 'NOUVEAU|2026-12-18': 'ignorer' } }, 'test');
+  const r = p.appliquerImport(d, '2026-12-14', { conflits: { 'VADALA|2026-12-15': 'excel' }, incomprises: { 'machin ?': 'ignorer' } }, 'test');
   const sem = p.loadSemaine('2026-12-14');
   const v = sem.cases[id('VADALA')];
   assert.equal(v['2026-12-14'].code, 'MAL'); // gardé

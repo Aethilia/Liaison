@@ -454,3 +454,4 @@ dialog.plan-detail.imp-xl { width: min(860px, 94vw); }
 .imp-xl-seg { display: inline-flex; background: #f1f4f8; border-radius: 8px; padding: 2px; flex: none; }
 .imp-xl-seg button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: #4a5568; padding: 5px 9px; border-radius: 6px; cursor: pointer; }
 .imp-xl-seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.imp-xl-nb { margin-left: 6px; font-size: 11.5px; font-weight: 800; color: #b35c00; background: #fff4e6; border-radius: 999px; padding: 1px 7px; }

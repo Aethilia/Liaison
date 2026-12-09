@@ -47,6 +47,10 @@ function nettoyerCase(valeur) {
   return code || texte || v.hs || v.service || v.hsReg != null ? v : null;
 }
 
+// Textes de case connus, gardés comme note sans rien demander : horaire, service
+// du jour (NUIT, MATIN…), travail le dimanche T(M) / T(N).
+const texteCompris = (t) => /^\s*\d{1,2}\s*h/i.test(t) || /^(NUIT|MATIN|APM|AM|SOIR)\b/i.test(t) || /^T\s*\((N|M|S)\)/i.test(t);
+
 // Comparaison de deux cases (code, texte, HS) ; la couleur et ce qui n'existe que
 // dans Liaison (service du jour, HS corrigées) ne comptent pas.
 const caseRemplie = (v) => !!v && !!(v.code || v.texte || v.hs);
@@ -355,6 +359,7 @@ class Planning {
       const exact = agents.find((x) => x.nom.toLowerCase() === a.nom.toLowerCase());
       if (exact) { lien.set(a.nom, exact); continue; }
       if (!sousDate(a.nom)) continue; // seulement avant la date : sans objet
+      if (!agents.length) continue; // planning vide : tous nouveaux, rien à demander
       const suggestions = agents.map((x) => ({ x, dist: distanceNoms(a.nom, x.nom) })).filter((s) => s.dist <= 2)
         .sort((p, q) => p.dist - q.dist).slice(0, 3).map((s) => ({ id: s.x.id, nom: s.x.nom }));
       const defaut = suggestions.length ? `id:${suggestions[0].id}` : 'nouveau';
@@ -377,8 +382,11 @@ class Planning {
           const date = ajouterJours(lundi, i);
           if (date < depuis) continue;
           const ev = nettoyerCase(jours[date]);
-          if (ev && ev.code === 'H' && ev.texte && !/^\s*\d{1,2}\s*h/i.test(ev.texte) && !nomsExcel.includes(ev.texte)) {
-            incomprises.push({ cle: `${nom}|${date}`, nom, date, texte: ev.texte });
+          if (ev && ev.code === 'H' && ev.texte && !texteCompris(ev.texte) && !nomsExcel.includes(ev.texte)) {
+            // Regroupées par texte : un seul choix pour toutes les cases « CPTP », etc.
+            const g = incomprises.find((x) => x.texte === ev.texte) || (incomprises.push({ texte: ev.texte, nb: 0, exemples: [] }), incomprises[incomprises.length - 1]);
+            g.nb += 1;
+            if (g.exemples.length < 3) g.exemples.push({ nom, date });
           }
           const lv = ag ? nettoyerCase((sem.cases[ag.id] || {})[date]) : null;
           if (memeCase(lv, ev)) { if (ev) identiques += 1; continue; }
@@ -453,7 +461,7 @@ class Planning {
           if (date < depuis) continue;
           const cle = `${nom}|${date}`;
           let ev = nettoyerCase(jours[date]);
-          const inc = (choix.incomprises || {})[cle];
+          const inc = ev ? (choix.incomprises || {})[ev.texte] : null;
           if (ev && inc === 'ignorer') ev = null;
           else if (ev && inc && inc.startsWith('code:')) ev = nettoyerCase({ ...ev, code: inc.slice(5), texte: '' });
           const lv = nettoyerCase(ag[date]);
