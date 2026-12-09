@@ -722,3 +722,53 @@ test('tâches et commandes par service', () => {
   n.supprimer(c.id);
   assert.equal(n.list('matin').commandes.length, 1);
 });
+
+test('planning : import Excel à partir d\'une date (identiques, vides remplies, doutes)', () => {
+  const { Planning, distanceNoms } = require('../src/core/planning');
+  assert.equal(distanceNoms('LAMRANI', 'LAMRINI'), 1);
+  assert.equal(distanceNoms('B-ROMDHANE', 'B ROMDHANE'), 0);
+  assert.ok(distanceNoms('VADALA', 'MESKINI') > 2);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'liaison-impxl-'));
+  const p = new Planning(dir);
+  const ag = p.saveAgents([{ nom: 'VADALA', equipe: 'nuit' }, { nom: 'LAMRINI', equipe: 'apresmidi' }, { nom: 'THOMAS', equipe: 'matin' }]);
+  const id = (n) => ag.find((a) => a.nom === n).id;
+  p.setCase(id('VADALA'), '2026-12-07', { code: 'CP', texte: '' }, 'test'); // avant la date : intouchable
+  p.setCase(id('VADALA'), '2026-12-14', { code: 'MAL', texte: '' }, 'test'); // Liaison seul
+  p.setCase(id('VADALA'), '2026-12-15', { code: 'CP', texte: '', hsReg: 0 }, 'test'); // différent
+  p.setCase(id('VADALA'), '2026-12-16', { code: 'CP', texte: '' }, 'test'); // identique
+  const d = {
+    agents: [{ nom: 'VADALA', equipe: 'nuit' }, { nom: 'LAMRANI', equipe: 'apresmidi' }, { nom: 'NOUVEAU', equipe: 'matin' }],
+    codes: [],
+    semaines: {
+      '2026-12-07': { cases: { VADALA: { '2026-12-07': { code: 'R', texte: '' } } }, notes: '', reperes: [] },
+      '2026-12-14': {
+        cases: {
+          VADALA: { '2026-12-15': { code: 'FOR', texte: '' }, '2026-12-16': { code: 'CP', texte: '' }, '2026-12-17': { code: 'R', texte: '' } },
+          LAMRANI: { '2026-12-14': { code: 'CP', texte: '' } },
+          NOUVEAU: { '2026-12-18': { code: 'H', texte: 'machin ?' } },
+        },
+        notes: 'Note importée',
+        reperes: [],
+      },
+    },
+  };
+  const a = p.analyserImport(d, '2026-12-14');
+  assert.deepEqual(a.noms.map((x) => [x.nom, x.choix]), [['LAMRANI', `id:${id('LAMRINI')}`], ['NOUVEAU', 'nouveau']]);
+  assert.deepEqual(a.conflits.map((x) => [x.date, x.liaison.code, x.excel ? x.excel.code : null]).sort(), [['2026-12-14', 'MAL', null], ['2026-12-15', 'CP', 'FOR']]);
+  assert.equal(a.identiques, 1);
+  assert.deepEqual(a.incomprises.map((x) => x.texte), ['machin ?']);
+  assert.deepEqual(a.absents.map((x) => x.nom), ['THOMAS']);
+  // Par défaut on garde Liaison ; ici on prend l'Excel pour le 15/12.
+  const r = p.appliquerImport(d, '2026-12-14', { conflits: { 'VADALA|2026-12-15': 'excel' }, incomprises: { 'NOUVEAU|2026-12-18': 'ignorer' } }, 'test');
+  const sem = p.loadSemaine('2026-12-14');
+  const v = sem.cases[id('VADALA')];
+  assert.equal(v['2026-12-14'].code, 'MAL'); // gardé
+  assert.equal(v['2026-12-15'].code, 'FOR'); // pris de l'Excel, HS corrigées gardées
+  assert.equal(v['2026-12-15'].hsReg, 0);
+  assert.equal(v['2026-12-17'].code, 'R'); // case vide remplie
+  assert.equal(p.loadSemaine('2026-12-07').cases[id('VADALA')]['2026-12-07'].code, 'CP'); // avant la date
+  assert.equal(sem.cases[id('LAMRINI')]['2026-12-14'].code, 'CP'); // nom rapproché
+  assert.ok(r.agents.some((x) => x.nom === 'NOUVEAU'));
+  assert.ok(sem.notes.includes('Note importée'));
+  assert.equal(r.gardees, 1);
+});

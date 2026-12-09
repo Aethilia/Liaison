@@ -222,6 +222,7 @@ handle('plan:saveCodes', (codes) => plan().saveCodes(codes));
 // Import d'un planning Excel : le fichier choisi est gardé ici, l'interface
 // ne fait que confirmer (aperçu puis import).
 let planningAImporter = null;
+let planningLu = null; // classeur lu, gardé le temps des choix
 handle('plan:importChoisir', async () => {
   const r = await dialog.showOpenDialog(win, {
     title: 'Importer un planning Excel',
@@ -231,15 +232,22 @@ handle('plan:importChoisir', async () => {
   if (r.canceled || !r.filePaths[0]) return null;
   planningAImporter = r.filePaths[0];
   const d = await lirePlanningExcel(planningAImporter, { aujourdhui: M.toISODate(new Date()) });
+  planningLu = d;
   const equipes = {};
   for (const a of d.agents) equipes[a.equipe] = (equipes[a.equipe] || 0) + 1;
   return { fichier: path.basename(planningAImporter), debut: d.debut, fin: d.fin, nbSemaines: d.nbSemaines, nbCases: d.nbCases, nbAgents: d.agents.length, equipes, partis: d.partis, arrives: d.arrives, ecartes: d.ecartes };
 });
-handle('plan:importAppliquer', async (par) => {
-  if (!planningAImporter) throw new Error('Aucun planning choisi.');
-  const d = await lirePlanningExcel(planningAImporter, { aujourdhui: M.toISODate(new Date()) });
+// Import à partir d'une date : analyse (ce qui demande un choix), puis application.
+handle('plan:importAnalyser', (depuis, choixNoms) => {
+  if (!planningLu) throw new Error('Aucun planning choisi.');
+  return plan().analyserImport(planningLu, depuis, choixNoms || {});
+});
+handle('plan:importAppliquer', async (depuis, choix, par) => {
+  if (!planningLu) throw new Error('Aucun planning choisi.');
+  const r = plan().appliquerImport(planningLu, depuis, choix || {}, par || config.poste);
   planningAImporter = null;
-  return plan().importer(d, par || config.poste);
+  planningLu = null;
+  return r;
 });
 handle('sup:list', () => store.loadSupervisors());
 handle('sup:save', (nom, pin) => store.saveSupervisor(nom, pin));

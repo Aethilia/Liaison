@@ -133,9 +133,14 @@ Onglet **Planning**, un par site (dossier `planning/`), partagé entre les poste
   classeur au format du CTVO (blocs 5H-13H / 13H-20H / 20H-4H par semaine,
   responsables MATIN / AM / NUIT). Agents de la semaine en cours et des
   suivantes (avec leur équipe), toutes les cases avec leurs couleurs, les
-  heures supp « (+1) », les notes et les repères colorés. Un aperçu s'affiche
-  avant l'import ; sur les semaines importées, les cases de ces agents sont
-  remplacées par celles du classeur.
+  heures supp « (+1) », les notes et les repères colorés. On choisit la date
+  **à partir de laquelle** importer (rien ne change avant) : les cases
+  identiques ne bougent pas, les cases vides de Liaison sont remplies, et le
+  reste est proposé au choix avant d'importer — noms inconnus (rapprochés d'un
+  agent existant : LAMRANI → LAMRINI), cases non comprises (code, note ou
+  ignorer), différences avec Liaison (garder Liaison par défaut, ou prendre
+  l'Excel), équipe différente, agents absents du fichier (laisser ou parti).
+  Les HS corrigées à la main et le service du jour sont conservés.
 - **Responsables** : chacun a un service de rattachement (matin, après-midi
   ou nuit), choisi dans l'onglet *Agents* et repris à l'import (colonnes
   MATIN / AM / NUIT). Il compte alors dans « Agents absents » de ce service

@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('api', {
   planVider: call('plan:vider'),
   planSaveCodes: call('plan:saveCodes'),
   planImportChoisir: call('plan:importChoisir'),
+  planImportAnalyser: call('plan:importAnalyser'),
   planImportAppliquer: call('plan:importAppliquer'),
   listSupervisors: call('sup:list'),
   saveSupervisor: call('sup:save'),

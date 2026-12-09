@@ -498,7 +498,9 @@ function carteReperes(lundi, sem) {
       h('div', { class: 'rep-ajout' }, texte, pastilles, h('button', { class: 'btn small', onclick: ajouter }, icon('plus', 13), 'Ajouter'))));
 }
 
-// Import d'un classeur Excel de planning (format du CTVO).
+// Import d'un classeur Excel de planning (format du CTVO), à partir d'une date :
+// les cases identiques ne bougent pas, les cases vides de Liaison sont remplies,
+// et tout ce qui est douteux est proposé au choix (par défaut : garder Liaison).
 async function importerPlanningExcel() {
   let ap;
   try {
@@ -509,31 +511,91 @@ async function importerPlanningExcel() {
   }
   if (!ap) return;
   const nomEq = (id) => (PLAN_EQUIPES.find((e) => e.id === id) || { label: id }).label;
-  const date = (iso) => (iso ? `${fmtJour(iso)} ${iso.slice(0, 4)}` : '?');
-  const texte = [
-    ap.fichier,
-    '',
-    `${ap.nbAgents} agents : ${Object.entries(ap.equipes).map(([id, n]) => `${nomEq(id)} ${n}`).join(' · ')}`,
-    `${ap.nbSemaines} semaines, du ${date(ap.debut)} au ${date(isoAjout(ap.fin, 6))} · ${ap.nbCases} cases`,
-    '',
-    'Les agents déjà dans le planning sont retrouvés par leur nom. Sur ces semaines, leurs cases sont remplacées par celles du classeur ; notes et repères s\'ajoutent.',
-    ap.partis || ap.arrives ? `\nArrivées / départs repérés : ${plural(ap.arrives || 0, 'arrivée')}, ${plural(ap.partis || 0, 'départ')} (modifiables ensuite).` : '',
-    ap.ecartes && ap.ecartes.length ? `Noms écartés (mise en page) : ${ap.ecartes.join(', ')}` : '',
-  ].join('\n');
-  if (await ask('Importer ce planning ?', texte, [{ label: 'Annuler', value: 'no' }, { label: 'Importer', value: 'yes', cls: 'primary' }]) !== 'yes') return;
-  try {
-    const r = await call(api.planImportAppliquer(S.user));
-    planState.agents = r.agents;
-    planState.codes = r.codes || planState.codes;
-    majPlanCodes();
-    planSemCache.clear();
-    await rafraichirAgentsAbsents();
-    toast(`Planning importé : ${plural(r.nbSemaines, 'semaine')}, ${plural(r.ajoutes, 'agent')} ajouté(s).`);
-    planState.vue = 'semaine';
-    renderPlanning();
-  } catch (err) {
-    toast(`Import impossible : ${err.message}`);
+  const lundiProchain = (() => { const l = lundiDe(aujourdhui()); return l === aujourdhui() ? l : isoAjout(l, 7); })();
+  const st = { depuis: lundiProchain, noms: {}, incomprises: {}, conflits: {}, equipes: {}, absents: {}, ana: null };
+  const corps = h('div', { class: 'imp-xl-corps' });
+  const date = h('input', { type: 'date', value: st.depuis, id: 'imp-xl-depuis', onchange: () => { if (date.value) { st.depuis = date.value; analyser(); } } });
+  const bouton = h('button', { class: 'btn primary', onclick: () => appliquer() }, 'Importer');
+  const fmtV = (v) => (v ? `${v.code === 'H' ? v.texte : v.code}${v.texte && v.code !== 'H' ? ` ${v.texte}` : ''}${v.hs ? ` (+${v.hs})` : ''}` : '(vide)');
+  const jourTxt = (iso) => new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' }).format(M.parseISODate(iso));
+  const seg = (valeur, options, change) => h('div', { class: 'imp-xl-seg' }, options.map(([v, label]) => h('button', { class: v === valeur ? 'on' : '', onclick: () => change(v) }, label)));
+  const groupe = (titre, n, actions, lignes) => (n ? h('div', { class: 'imp-xl-groupe' }, h('div', { class: 'imp-xl-gh' }, titre, h('small', {}, String(n)), h('span', { class: 'spacer' }), actions), lignes) : null);
+  async function analyser() {
+    corps.replaceChildren(h('p', { class: 'muted' }, 'Analyse du fichier…'));
+    try {
+      st.ana = await call(api.planImportAnalyser(st.depuis, st.noms));
+    } catch (err) {
+      corps.replaceChildren(h('p', { class: 'muted' }, `Analyse impossible : ${err.message}`));
+      return;
+    }
+    rendu();
   }
+  function rendu() {
+    const a = st.ana;
+    const nDoutes = a.noms.length + a.incomprises.length + a.conflits.length + a.equipes.length + a.absents.length;
+    const tous = (val) => { a.conflits.forEach((c) => { st.conflits[c.cle] = val; }); rendu(); };
+    corps.replaceChildren(...[
+      h('div', { class: 'imp-xl-resume' },
+        h('div', {}, h('b', {}, String(a.aRemplir)), h('span', {}, 'cases vides remplies')),
+        h('div', {}, h('b', {}, String(a.identiques)), h('span', {}, 'cases déjà identiques')),
+        h('div', { class: nDoutes ? 'doute' : '' }, h('b', {}, String(nDoutes)), h('span', {}, 'points à vérifier'))),
+      nDoutes ? null : h('p', { class: 'imp-xl-ok' }, icon('check', 14), ' Rien à vérifier : tout peut être importé.'),
+      groupe('Noms inconnus dans Liaison', a.noms.length, null, a.noms.map((x) => h('div', { class: 'imp-xl-it' },
+        h('div', { class: 'q' }, h('b', {}, `« ${x.nom} »`), h('small', {}, `dans le fichier · ${nomEq(x.equipe)}`)),
+        h('select', { onchange: (e) => { st.noms[x.nom] = e.target.value; analyser(); } },
+          x.suggestions.map((s) => h('option', { value: `id:${s.id}`, selected: x.choix === `id:${s.id}` }, `= ${s.nom} (agent existant)`)),
+          h('option', { value: 'nouveau', selected: x.choix === 'nouveau' }, 'Nouvel agent'),
+          h('optgroup', { label: 'Autre agent existant' }, planState.agents.filter((g) => !x.suggestions.some((s) => s.id === g.id)).map((g) => h('option', { value: `id:${g.id}`, selected: x.choix === `id:${g.id}` }, `= ${g.nom}`))),
+          h('option', { value: 'ignorer', selected: x.choix === 'ignorer' }, 'Ignorer'))))),
+      groupe('Cases que Liaison n\'a pas comprises', a.incomprises.length, null, a.incomprises.map((x) => h('div', { class: 'imp-xl-it' },
+        h('div', { class: 'q' }, h('b', {}, `« ${x.texte} »`), h('small', {}, `${x.nom} · ${jourTxt(x.date)}`)),
+        h('select', { onchange: (e) => { st.incomprises[x.cle] = e.target.value; } },
+          h('option', { value: 'note', selected: !st.incomprises[x.cle] }, 'Garder comme note'),
+          PLAN_CODES.filter((c) => c.code !== 'H').map((c) => h('option', { value: `code:${c.code}`, selected: st.incomprises[x.cle] === `code:${c.code}` }, `${c.label} (${c.code})`)),
+          h('option', { value: 'ignorer', selected: st.incomprises[x.cle] === 'ignorer' }, 'Ignorer'))))),
+      groupe('Différences avec ce qui est déjà dans Liaison', a.conflits.length,
+        h('span', { class: 'imp-xl-tous' }, h('button', { onclick: () => tous('excel') }, 'Tout prendre de l\'Excel'), ' · ', h('button', { onclick: () => tous('liaison') }, 'Tout garder')),
+        a.conflits.map((x) => h('div', { class: 'imp-xl-it' },
+          h('div', { class: 'q' }, h('b', {}, x.agent), h('small', {}, jourTxt(x.date))),
+          h('span', { class: 'imp-xl-pill liaison' }, `Liaison : ${fmtV(x.liaison)}`), h('span', { class: 'imp-xl-pill excel' }, `Excel : ${fmtV(x.excel)}`),
+          seg(st.conflits[x.cle] || 'liaison', [['liaison', 'Garder Liaison'], ['excel', 'Prendre l\'Excel']], (v) => { st.conflits[x.cle] = v; rendu(); })))),
+      groupe('Équipe différente', a.equipes.length, null, a.equipes.map((x) => h('div', { class: 'imp-xl-it' },
+        h('div', { class: 'q' }, h('b', {}, x.agent), h('small', {}, `Liaison : ${nomEq(x.liaison)} · Excel : ${nomEq(x.excel)}`)),
+        seg(st.equipes[x.nom] || 'liaison', [['liaison', `Garder ${nomEq(x.liaison)}`], ['excel', `Passer en ${nomEq(x.excel)}`]], (v) => { st.equipes[x.nom] = v; rendu(); })))),
+      groupe('Agents de Liaison absents du fichier', a.absents.length, null, a.absents.map((x) => h('div', { class: 'imp-xl-it' },
+        h('div', { class: 'q' }, h('b', {}, x.nom), h('small', {}, `${nomEq(x.equipe)} · plus dans le fichier à partir du ${fmtCourt(st.depuis)}`)),
+        seg(st.absents[x.id] || 'laisser', [['laisser', 'Laisser'], ['parti', `Parti le ${fmtCourt(isoAjout(st.depuis, -1))}`]], (v) => { st.absents[x.id] = v; rendu(); })))),
+    ].filter(Boolean));
+    bouton.textContent = `Importer à partir du ${fmtCourt(st.depuis)}`;
+  }
+  async function appliquer() {
+    bouton.disabled = true;
+    try {
+      const r = await call(api.planImportAppliquer(st.depuis, { noms: st.noms, incomprises: st.incomprises, conflits: st.conflits, equipes: st.equipes, absents: st.absents }, S.user));
+      dlg.close();
+      planState.agents = r.agents;
+      planState.codes = r.codes || planState.codes;
+      majPlanCodes();
+      planSemCache.clear();
+      await rafraichirAgentsAbsents();
+      toast(`Import à partir du ${fmtCourt(st.depuis)} : ${plural(r.remplies, 'case')} remplie(s), ${plural(r.remplacees, 'case')} remplacée(s), ${plural(r.gardees, 'case')} gardée(s)${r.ajoutes ? `, ${plural(r.ajoutes, 'agent')} ajouté(s)` : ''}.`);
+      planState.vue = 'semaine';
+      renderPlanning();
+    } catch (err) {
+      bouton.disabled = false;
+      toast(`Import impossible : ${err.message}`);
+    }
+  }
+  const dlg = h('dialog', { class: 'plan-detail imp-xl' }, h('div', { class: 'dialog-body' },
+    h('h2', {}, 'Importer le planning Excel'),
+    h('p', { class: 'muted imp-xl-sous' }, `${ap.fichier} · ${ap.nbSemaines} semaines, du ${fmtCourt(ap.debut)} au ${fmtCourt(isoAjout(ap.fin, 6))} · ${ap.nbAgents} agents`),
+    h('label', { class: 'imp-xl-date' }, 'Importer à partir du', date, h('small', {}, 'Rien n\'est modifié avant cette date. Les cases identiques ne bougent pas, les cases vides sont remplies ; le reste est à choisir ci-dessous (par défaut, ce qui est dans Liaison est gardé).')),
+    corps,
+    h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Annuler'), bouton)));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  analyser();
 }
 const importPossible = () => !M.deuxServices(siteProfil());
 const boutonImport = (cls = 'btn') => (importPossible() ? h('button', { class: cls, onclick: importerPlanningExcel, title: 'Reprendre les agents et les semaines d\'un classeur Excel' }, icon('upload', 15), 'Importer un planning Excel') : null);

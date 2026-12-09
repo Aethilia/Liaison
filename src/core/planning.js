@@ -47,6 +47,33 @@ function nettoyerCase(valeur) {
   return code || texte || v.hs || v.service || v.hsReg != null ? v : null;
 }
 
+// Comparaison de deux cases (code, texte, HS) ; la couleur et ce qui n'existe que
+// dans Liaison (service du jour, HS corrigées) ne comptent pas.
+const caseRemplie = (v) => !!v && !!(v.code || v.texte || v.hs);
+const memeCase = (a, b) => {
+  if (!caseRemplie(a) && !caseRemplie(b)) return true;
+  if (!caseRemplie(a) || !caseRemplie(b)) return false;
+  return a.code === b.code && a.texte.toLowerCase() === b.texte.toLowerCase() && (a.hs || 0) === (b.hs || 0);
+};
+
+// Distance entre deux noms (sans accents, tirets ni espaces) : 0 = même nom écrit
+// autrement, 1-2 = faute de frappe probable (LAMRANI / LAMRINI).
+function distanceNoms(a, b) {
+  const n = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\(RESP\.\)/, '').replace(/[^A-Z]/g, '');
+  const x = n(a);
+  const y = n(b);
+  if (!x || !y) return 99;
+  if (x === y) return 0;
+  if (Math.min(x.length, y.length) < 4) return 99;
+  if ((x.includes(y) || y.includes(x)) && Math.min(x.length, y.length) >= 5) return 1;
+  const m = Array.from({ length: x.length + 1 }, (_, i) => [i, ...Array(y.length).fill(0)]);
+  for (let j = 1; j <= y.length; j++) m[0][j] = j;
+  for (let i = 1; i <= x.length; i++) {
+    for (let j = 1; j <= y.length; j++) m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+  }
+  return m[x.length][y.length];
+}
+
 const couleurValide = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '');
 
 // Repères de la semaine : textes colorés (ex. « Congé de naissance du 14/10 au 14/11 »),
@@ -313,6 +340,145 @@ class Planning {
     return { agents: tous, ajoutes, nbSemaines, codes: this.loadCodes() };
   }
 
+  // ---- Import d'un classeur à partir d'une date, avec ce qui demande un choix ----
+  // `d` : résultat de lirePlanningExcel. Rien n'est écrit ici.
+  // choixNoms : { nomExcel: 'id:<agent>' | 'nouveau' | 'ignorer' } (sinon : proposition par défaut).
+  analyserImport(d, depuis, choixNoms = {}) {
+    if (!ISO.test(depuis || '')) throw new Error('Date de départ invalide.');
+    const agents = this.loadAgents();
+    const nomsExcel = d.agents.map((a) => a.nom);
+    // Noms : identique (sans tenir compte de la casse) → même agent ; sinon proposition.
+    const noms = [];
+    const lien = new Map(); // nomExcel → agent Liaison | null (nouveau) | 'ignorer'
+    const sousDate = (nom) => Object.entries(d.semaines).some(([l, s]) => ajouterJours(l, 6) >= depuis && s.cases[nom] && Object.keys(s.cases[nom]).some((x) => x >= depuis));
+    for (const a of d.agents) {
+      const exact = agents.find((x) => x.nom.toLowerCase() === a.nom.toLowerCase());
+      if (exact) { lien.set(a.nom, exact); continue; }
+      if (!sousDate(a.nom)) continue; // seulement avant la date : sans objet
+      const suggestions = agents.map((x) => ({ x, dist: distanceNoms(a.nom, x.nom) })).filter((s) => s.dist <= 2)
+        .sort((p, q) => p.dist - q.dist).slice(0, 3).map((s) => ({ id: s.x.id, nom: s.x.nom }));
+      const defaut = suggestions.length ? `id:${suggestions[0].id}` : 'nouveau';
+      const choix = choixNoms[a.nom] || defaut;
+      noms.push({ nom: a.nom, equipe: a.equipe, suggestions, defaut, choix });
+      lien.set(a.nom, choix === 'ignorer' ? 'ignorer' : choix.startsWith('id:') ? agents.find((x) => x.id === choix.slice(3)) || null : null);
+    }
+    const incomprises = [];
+    const conflits = [];
+    let aRemplir = 0;
+    let identiques = 0;
+    const lundiDepuis = lundiDe(depuis);
+    for (const [lundi, imp] of Object.entries(d.semaines).sort()) {
+      if (lundi < lundiDepuis) continue;
+      const sem = this.loadSemaine(lundi);
+      for (const [nom, jours] of Object.entries(imp.cases || {})) {
+        const ag = lien.get(nom);
+        if (ag === 'ignorer') continue;
+        for (let i = 0; i < 7; i++) {
+          const date = ajouterJours(lundi, i);
+          if (date < depuis) continue;
+          const ev = nettoyerCase(jours[date]);
+          if (ev && ev.code === 'H' && ev.texte && !/^\s*\d{1,2}\s*h/i.test(ev.texte) && !nomsExcel.includes(ev.texte)) {
+            incomprises.push({ cle: `${nom}|${date}`, nom, date, texte: ev.texte });
+          }
+          const lv = ag ? nettoyerCase((sem.cases[ag.id] || {})[date]) : null;
+          if (memeCase(lv, ev)) { if (ev) identiques += 1; continue; }
+          if (!caseRemplie(lv)) { aRemplir += 1; continue; }
+          conflits.push({ cle: `${nom}|${date}`, nom, agent: ag.nom, date, liaison: lv, excel: ev });
+        }
+      }
+    }
+    // Équipe différente et agents du planning absents du fichier après la date.
+    const equipes = [];
+    for (const a of d.agents) {
+      const ag = lien.get(a.nom);
+      if (ag && ag !== 'ignorer' && ag.equipe !== a.equipe && sousDate(a.nom)) equipes.push({ nom: a.nom, agent: ag.nom, liaison: ag.equipe, excel: a.equipe });
+    }
+    const lies = new Set([...lien.values()].filter((x) => x && x !== 'ignorer').map((x) => x.id));
+    const absents = agents.filter((x) => !lies.has(x.id) && (!x.depart || x.depart >= depuis) && (!x.arrivee || x.arrivee <= ajouterJours(depuis, 30)))
+      .map((x) => ({ id: x.id, nom: x.nom, equipe: x.equipe }));
+    return { depuis, noms, incomprises, conflits, equipes, absents: agents.length ? absents : [], aRemplir, identiques };
+  }
+
+  // choix : { noms, incomprises: {cle: 'note'|'ignorer'|'code:X'}, conflits: {cle: 'liaison'|'excel'},
+  //           equipes: {nom: 'liaison'|'excel'}, absents: {id: 'parti'|'laisser'} }.
+  // Par défaut ce qui est déjà dans Liaison est gardé ; rien ne change avant `depuis`.
+  appliquerImport(d, depuis, choix = {}, by) {
+    const ana = this.analyserImport(d, depuis, choix.noms || {});
+    const connus = this.loadCodes();
+    const nouveaux = (d.codes || []).filter((c) => !connus.some((x) => x.code === c.code));
+    if (nouveaux.length) this.saveCodes([...connus, ...nouveaux]);
+    const liste = this.loadAgents();
+    const parNom = new Map(liste.map((a) => [a.nom.toLowerCase(), a]));
+    const lien = new Map();
+    let ajoutes = 0;
+    for (const a of d.agents) {
+      const q = ana.noms.find((x) => x.nom === a.nom);
+      const c = q ? q.choix : null;
+      if (c === 'ignorer') continue;
+      let ag = c && c.startsWith('id:') ? liste.find((x) => x.id === c.slice(3)) : (!q ? parNom.get(a.nom.toLowerCase()) : null);
+      if (!ag) {
+        if (!q && !Object.values(d.semaines).some((s) => s.cases[a.nom] && Object.keys(s.cases[a.nom]).some((x) => x >= depuis))) continue;
+        ag = { id: newId(), nom: a.nom, equipe: a.equipe, service: a.service, ...(a.arrivee && a.arrivee >= depuis ? { arrivee: a.arrivee } : {}) };
+        liste.push(ag);
+        parNom.set(a.nom.toLowerCase(), ag);
+        ajoutes += 1;
+      } else if ((choix.equipes || {})[a.nom] === 'excel') {
+        ag.equipe = a.equipe;
+        if (a.service) ag.service = a.service;
+      }
+      if (a.depart && a.depart >= depuis) ag.depart = a.depart;
+      lien.set(a.nom, ag);
+    }
+    for (const [id, c] of Object.entries(choix.absents || {})) {
+      const ag = liste.find((x) => x.id === id);
+      if (ag && c === 'parti') ag.depart = ajouterJours(depuis, -1);
+    }
+    const tous = this.saveAgents(liste);
+    const ids = new Map([...lien].map(([nom, ag]) => [nom, (tous.find((x) => x.nom === ag.nom) || ag).id]));
+    let remplies = 0;
+    let remplacees = 0;
+    let gardees = 0;
+    let nbSemaines = 0;
+    const lundiDepuis = lundiDe(depuis);
+    for (const [lundi, imp] of Object.entries(d.semaines).sort()) {
+      if (lundi < lundiDepuis) continue;
+      const sem = this.loadSemaine(lundi);
+      let modifiee = false;
+      for (const [nom, jours] of Object.entries(imp.cases || {})) {
+        const id = ids.get(nom);
+        if (!id) continue;
+        const ag = { ...(sem.cases[id] || {}) };
+        for (let i = 0; i < 7; i++) {
+          const date = ajouterJours(lundi, i);
+          if (date < depuis) continue;
+          const cle = `${nom}|${date}`;
+          let ev = nettoyerCase(jours[date]);
+          const inc = (choix.incomprises || {})[cle];
+          if (ev && inc === 'ignorer') ev = null;
+          else if (ev && inc && inc.startsWith('code:')) ev = nettoyerCase({ ...ev, code: inc.slice(5), texte: '' });
+          const lv = nettoyerCase(ag[date]);
+          if (memeCase(lv, ev)) continue;
+          if (caseRemplie(lv) && (choix.conflits || {})[cle] !== 'excel') { gardees += 1; continue; }
+          // On garde ce qui n'existe que dans Liaison : service du jour, HS corrigées.
+          const garder = lv ? { ...(lv.service ? { service: lv.service } : {}), ...(lv.hsReg != null ? { hsReg: lv.hsReg } : {}) } : {};
+          const v = nettoyerCase({ ...(ev || {}), ...garder });
+          if (v) ag[date] = v; else delete ag[date];
+          if (caseRemplie(lv)) remplacees += 1; else remplies += 1;
+          modifiee = true;
+        }
+        if (Object.keys(ag).length) sem.cases[id] = ag; else delete sem.cases[id];
+      }
+      const lignes = String(imp.notes || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      const deja = new Set(sem.notes.split('\n').map((x) => x.trim()));
+      const nouvelles = lignes.filter((x) => !deja.has(x));
+      if (nouvelles.length) { sem.notes = [sem.notes.trim(), ...nouvelles].filter(Boolean).join('\n'); modifiee = true; }
+      const reperes = nettoyerReperes([...sem.reperes, ...(imp.reperes || [])]);
+      if (reperes.length !== sem.reperes.length) { sem.reperes = reperes; modifiee = true; }
+      if (modifiee) { this.enregistrer(sem, by); nbSemaines += 1; }
+    }
+    return { agents: tous, ajoutes, nbSemaines, remplies, remplacees, gardees, codes: this.loadCodes() };
+  }
+
   // Fusion de deux agents (même personne, deux orthographes) : les cases de
   // `sourceId` rejoignent `cibleId` (celles de la cible priment), puis la
   // source est retirée de la liste.
@@ -465,4 +631,4 @@ class Planning {
   }
 }
 
-module.exports = { Planning, lundiDe, ajouterJours, EQUIPES, TYPES_GANTS };
+module.exports = { Planning, lundiDe, ajouterJours, EQUIPES, TYPES_GANTS, distanceNoms };
