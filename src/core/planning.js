@@ -49,7 +49,7 @@ function nettoyerCase(valeur) {
 
 // Textes de case connus, gardés comme note sans rien demander : horaire, service
 // du jour (NUIT, MATIN…), travail le dimanche T(M) / T(N).
-const texteCompris = (t) => /^\s*\d{1,2}\s*h/i.test(t) || /^(NUIT|MATIN|APM|AM|SOIR)\b/i.test(t) || /^T\s*\((N|M|S)\)/i.test(t);
+const texteCompris = (t) => /^\s*\d{1,2}\s*h/i.test(t) || /^(NUIT|MATIN|APM|AM|SOIR)\b/i.test(t) || /^T\s*\((N|M|S|AM|APM)\)/i.test(t);
 
 // Comparaison de deux cases (code, texte, HS) ; la couleur et ce qui n'existe que
 // dans Liaison (service du jour, HS corrigées) ne comptent pas.
