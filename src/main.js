@@ -13,6 +13,8 @@ const { Inventaire } = require('./core/inventaire');
 const { Externes } = require('./core/externes');
 const { Importants } = require('./core/importants');
 const { NotesService } = require('./core/notes-service');
+const { Synthese } = require('./core/synthese');
+const { exporterValorisation } = require('./core/excel-valorisation');
 const { lirePlanningExcel } = require('./core/planning-import');
 const { Planning } = require('./core/planning');
 const { UPDATE_DIR, findUpdate, dossiersMaj } = require('./core/update');
@@ -183,6 +185,21 @@ const imp = () => new Importants(config.dataDir);
 handle('imp:list', () => imp().list());
 handle('imp:ajouter', (texte, par) => imp().ajouter(texte, par || config.poste));
 handle('imp:valider', (id, par) => imp().valider(id, par || config.poste));
+// Onglet « Synthèse » (valorisation) : réglages, saisies du mois, export Excel.
+const synth = () => new Synthese(config.dataDir);
+handle('synth:config', () => synth().loadConfig());
+handle('synth:saveConfig', (c) => synth().saveConfig(c));
+handle('synth:mois', (mois) => synth().loadMois(mois));
+handle('synth:saveMois', (mois, d) => synth().saveMois(mois, d));
+handle('synth:export', async ({ resultats, annuel, site, nom }) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Exporter la synthèse',
+    defaultPath: path.join(app.getPath('documents'), nom || 'synthese.xlsx'),
+    filters: [{ name: 'Classeur Excel', extensions: ['xlsx'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  return exporterValorisation(r.filePath, { resultats, annuel, site });
+});
 // Tâches et commandes propres à un service (pastilles à côté de « Important »).
 const nsv = () => new NotesService(config.dataDir);
 handle('nsv:list', (service) => nsv().list(service));

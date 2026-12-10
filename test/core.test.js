@@ -772,3 +772,67 @@ test('planning : import Excel à partir d\'une date (identiques, vides remplies,
   assert.ok(sem.notes.includes('Note importée'));
   assert.equal(r.gardees, 1);
 });
+
+test('synthèse : tonnages par filière (saisie + Externes), coûts, valorisation, gain', () => {
+  const SC = require('../src/core/synthese-calcul');
+  const { Synthese } = require('../src/core/synthese');
+  const site = {};
+  const def = SC.configParDefaut(M, site);
+  assert.ok(def.filieres.some((f) => f.nom === 'UVE' && f.type === 'energetique'));
+  // Config : TV et DIB vont dans la même filière enfouie ; Bois (externe) en matière.
+  const config = {
+    filieres: [
+      { id: 'enf', nom: 'Enfouissement', type: 'enfouissement', prix: [{ depuis: '2026-01', prix: 200 }, { depuis: '2026-11', prix: 250 }] },
+      { id: 'uve', nom: 'UVE', type: 'energetique', prix: [{ depuis: '2026-01', prix: 70 }] },
+      { id: 'fer', nom: 'Fer', type: 'matiere', prix: [{ depuis: '2026-01', prix: -60 }] },
+      { id: 'bois', nom: 'Bois', type: 'matiere', prix: [] },
+    ],
+    correspondances: { DIB: 'enf', UVE: 'uve', Fer: 'fer', Bois: 'bois' },
+    prixReference: null,
+  };
+  const s1 = M.normalize({ sorties: { DIB: { nb: 2, tonnage: 8.16, pesees: [4.2, 3.96] }, UVE: { nb: 1, tonnage: 3 }, Fer: { nb: 1, tonnage: 2 }, Bois: { nb: 2 }, Sport: { nb: 1, tonnage: 0.5 } } }, '2026-11-02', 'matin');
+  const s2 = M.normalize({ sorties: { Bois: { nb: 1 } } }, '2026-11-03', 'matin');
+  const jours = [{ date: '2026-11-02', services: { matin: s1 } }, { date: '2026-11-03', services: { matin: s2 } }];
+  const externes = [{ date: '2026-11-02', matiere: 'Bois', nb: 2, tonnage: 5, pesees: [2.5, 2.5] }, { date: '2026-10-30', matiere: 'Bois', tonnage: 9, pesees: [] }];
+  const r = SC.calculerMois(M, { mois: '2026-11', jours, externes, config, donnees: { pap: 20, prestataires: [{ nom: 'Prestataire', quantite: 2, prix: 50 }] }, site });
+  const f = (id) => r.filieres.find((x) => x.id === id);
+  assert.deepEqual(f('enf').jours['2026-11-02'], [4.2, 3.96]); // détail des pesées gardé
+  assert.equal(f('enf').tonnage, 8.16);
+  assert.equal(f('enf').prixMois, 250);
+  assert.equal(f('bois').tonnage, 5); // poids des Externes, pas le 30/10
+  assert.equal(f('bois').attente, 1); // enlèvement du 03/11 sans pesée
+  assert.equal(r.sorties, 18.16);
+  assert.deepEqual(r.valorise, { matiere: 7, energetique: 3, reemploi: 0, total: 10 });
+  assert.equal(r.coutReel, 8.16 * 250 + 3 * 70 - 2 * 60 + 100);
+  assert.equal(r.coutAvant, 20 * 250);
+  assert.equal(r.gain, r.coutAvant - r.coutReel);
+  assert.deepEqual(r.nonReliees, [{ nom: 'Sport', tonnage: 0.5 }]);
+  const an = SC.cumuler([r, r]);
+  assert.equal(an.sorties, 36.32);
+  assert.equal(an.pap, 40);
+  // Stockage
+  const st = new Synthese(fs.mkdtempSync(path.join(os.tmpdir(), 'liaison-synth-')));
+  assert.equal(st.saveConfig(config).filieres.length, 4);
+  assert.equal(st.loadConfig().initialise, true);
+  st.saveMois('2026-11', { pap: 1191.5, prestataires: [{ nom: 'Prestataire', quantite: 1, prix: 97.38 }] });
+  assert.equal(st.loadMois('2026-11').pap, 1191.5);
+  assert.equal(st.loadMois('2026-12').pap, null);
+});
+
+test('synthèse : export Excel (une ligne par pesée, bilan)', async () => {
+  const SC = require('../src/core/synthese-calcul');
+  const { exporterValorisation } = require('../src/core/excel-valorisation');
+  const config = { filieres: [{ id: 'enf', nom: 'Enfouissement', type: 'enfouissement', prix: [{ depuis: '2026-01', prix: 100 }] }], correspondances: { DIB: 'enf' }, prixReference: null };
+  const s = M.normalize({ sorties: { DIB: { nb: 3, tonnage: 9.9, pesees: [3.3, 3.3, 3.3] } } }, '2026-12-03', 'matin');
+  const r = SC.calculerMois(M, { mois: '2026-12', jours: [{ date: '2026-12-03', services: { matin: s } }], externes: [], config, donnees: { pap: 10, prestataires: [{ id: 'p', nom: 'Prestataire', quantite: 1, prix: 50 }] }, site: {} });
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'liaison-valo-')), 's.xlsx');
+  await exporterValorisation(file, { resultats: [r], site: 'CTVO' });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const ws = wb.getWorksheet('DECEMBRE');
+  assert.equal(ws.getCell(4, 1).value, 'Enfouissement');
+  assert.deepEqual([4, 5, 6].map((r2) => ws.getCell(r2, 4).value), [3.3, 3.3, 3.3]); // trois camions le 3 : trois lignes
+  let gain = null;
+  ws.eachRow((row) => { if (row.getCell(1).value === 'Gain') gain = row.getCell(3).value; });
+  assert.equal(gain, 10 * 100 - (9.9 * 100 + 50));
+});

@@ -90,6 +90,7 @@
         <button class="view-btn" data-view="recap" role="tab" data-icon="chart">Récap du mois</button>
         <button class="view-btn" data-view="planning" role="tab" data-icon="users">Planning</button>
         <button class="view-btn" data-view="externes" role="tab" data-icon="truck">Externes <span id="ext-badge" class="nav-badge" hidden></span></button>
+        <button class="view-btn" data-view="synthese" role="tab" data-icon="chart">Synthèse</button>
         <button class="view-btn" data-view="inventaire" role="tab" data-icon="box">Inventaire <span id="inv-badge" class="nav-badge" hidden></span></button>
         <button class="view-btn" data-view="dashboard" role="tab" data-icon="eye" hidden>Tableau de bord</button>
       </nav>
@@ -147,6 +148,9 @@
 
     <main id="view-externes" class="view" hidden>
       <div id="externes"></div>
+    </main>
+    <main id="view-synthese" class="view" hidden>
+      <div id="synthese"></div>
     </main>
 
     <main id="view-inventaire" class="view" hidden>
@@ -409,6 +413,8 @@
   <script src="planning.js"></script>
   <script src="simulation.js"></script>
   <script src="externes.js"></script>
+  <script src="../core/synthese-calcul.js"></script>
+  <script src="synthese.js"></script>
   <script src="importants.js"></script>
   <script src="taches-commandes.js"></script>
   <script src="fun.js"></script>

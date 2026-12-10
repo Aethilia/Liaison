@@ -5,7 +5,7 @@
   const ok = (value) => Promise.resolve({ ok: true, value: JSON.parse(JSON.stringify(value)) });
   const M = () => window.LiaisonModel;
   const load = (d, s) => (db[key(d, s)] ? JSON.parse(JSON.stringify(db[key(d, s)])) : M().emptyService(d, s));
-  let config = { dataDir: 'C:\\Partage\\Liaison', poste: 'Pont-bascule', appVersion: '1.10.14' };
+  let config = { dataDir: 'C:\\Partage\\Liaison', poste: 'Pont-bascule', appVersion: '1.10.15' };
   let users = window.__users || [];
   let agents = window.__agents || [];
   let site = window.__site || { couleurs: {} };
@@ -133,6 +133,11 @@
     planImportAppliquer: () => { if (window.__planImport && window.__planImport.analyse) return ok({ agents: plan.agents, ajoutes: 0, nbSemaines: 3, remplies: 207, remplacees: 1, gardees: 2, codes: plan.codes || [] }); const imp = window.__planImport; for (const a of imp.agents) if (!plan.agents.some((x) => x.nom === a.nom)) plan.agents.push({ id: `ag${plan.agents.length}x`, ...a }); for (const [l, w] of Object.entries(imp.semaines)) { const s = plan.sem[l] = plan.sem[l] || { cases: {}, notes: '' }; for (const [nom, j] of Object.entries(w.cases)) s.cases[plan.agents.find((x) => x.nom === nom).id] = j; s.reperes = w.reperes || []; } plan.codes = [...(plan.codes || []), ...(imp.codes || [])]; return ok({ codes: plan.codes, agents: plan.agents, ajoutes: imp.agents.length, nbSemaines: Object.keys(imp.semaines).length }); },
     planSetNotes: (d, n) => { const l = lundi(d); const s = plan.sem[l] = plan.sem[l] || { cases: {}, notes: '' }; s.notes = n; return ok({ lundi: l, ...s }); },
     planEntre: (a, b) => { const out = {}; for (const s of Object.values(plan.sem)) for (const [id, j] of Object.entries(s.cases)) for (const [d, v] of Object.entries(j)) if (d >= a && d <= b) (out[id] = out[id] || {})[d] = v; return ok(out); },
+    synthConfig: () => ok(window.__synth && window.__synth.config ? window.__synth.config : { filieres: [], correspondances: {}, prixReference: null, initialise: false }),
+    synthSaveConfig: (c) => { (window.__synth = window.__synth || {}).config = { ...c, initialise: true }; return ok(window.__synth.config); },
+    synthMois: (mois) => ok(((window.__synth || {}).mois || {})[mois] || { pap: null, prestataires: [] }),
+    synthSaveMois: (mois, d) => { const s = (window.__synth = window.__synth || {}); (s.mois = s.mois || {})[mois] = d; return ok(d); },
+    synthExport: () => ok('synthese.xlsx'),
     nsvList: (service) => { const tout = (window.__nsv = window.__nsv || []); const t = tout.filter((m) => m.service === service); return ok({ taches: t.filter((m) => m.type === 'tache' && !m.valideLe).reverse(), tachesValidees: t.filter((m) => m.type === 'tache' && m.valideLe).reverse().slice(0, 5), commandes: tout.filter((m) => m.type === 'commande').sort((a, b) => b.date.localeCompare(a.date) || b.creeLe.localeCompare(a.creeLe)) }); },
     nsvAjouterTache: (service, texte, par) => { const m = { id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, type: 'tache', service, texte, creePar: par || '', creeLe: new Date().toISOString(), validePar: '', valideLe: null }; (window.__nsv = window.__nsv || []).push(m); return ok(m); },
     nsvValiderTache: (id, par) => { const m = (window.__nsv || []).find((x) => x.id === id); if (m && !m.valideLe) Object.assign(m, { validePar: par || '', valideLe: new Date().toISOString() }); return ok(m); },

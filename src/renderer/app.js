@@ -1909,7 +1909,8 @@ function setView(view, { silent = false } = {}) {
   $('#view-inventaire').hidden = view !== 'inventaire';
   $('#view-planning').hidden = view !== 'planning';
   $('#view-externes').hidden = view !== 'externes';
-  document.querySelector('.toolbar').hidden = ['inventaire', 'planning', 'externes'].includes(view); // dates et exports sans objet
+  $('#view-synthese').hidden = view !== 'synthese';
+  document.querySelector('.toolbar').hidden = ['inventaire', 'planning', 'externes', 'synthese'].includes(view); // dates et exports sans objet
   renderImportants();
   renderNotesService();
   if (view !== 'planning') lacherPinceau();
@@ -1917,6 +1918,7 @@ function setView(view, { silent = false } = {}) {
   if (view === 'inventaire') renderInventaire();
   if (view === 'planning') { fermerPalette(); renderPlanning(); }
   if (view === 'externes') renderExternes();
+  if (view === 'synthese') renderSynthese();
   if (view === 'saisie') synchroAbsentsPlanning();
   if (view === 'dashboard') renderDashboard();
   if (view === 'recap') {

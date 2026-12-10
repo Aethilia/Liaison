@@ -330,6 +330,27 @@ récemment »). Fichiers dans `<données>/importants/`.
   saisie est indiqué). Elles remplacent l'ancienne carte « Commandes » du matin.
   Fichiers dans `<données>/notes-service/`.
 
+## Synthèse (valorisation)
+
+Onglet **Synthèse** du menu du haut, par mois ou par année :
+- **Tonnages par filière** repris automatiquement des sorties de la saisie
+  (pesées détaillées : « 4,2+3,96 » reste visible jour par jour) et des poids
+  saisis dans l'onglet Externes (à la date de l'enlèvement ; les poids encore
+  en attente sont signalés).
+- **Correspondances** : chaque matière de Liaison est reliée à une filière
+  (plusieurs matières peuvent aller dans la même), filières renommables, avec
+  un type : matière, énergétique, réemploi, enfouissement ou non valorisé.
+- **Prix** €/T par filière, valables à partir d'un mois (les mois précédents
+  gardent l'ancien prix ; un prix négatif est une recette), et prix de
+  référence « avant CPTP » (par défaut celui de la 1re filière enfouissement).
+- Saisis à la main chaque mois : **entrée PAP** et **prestataires extérieurs**
+  (lignes rouges : quantité × prix).
+- Calculs : coût par filière, coût réel, tonnage valorisé (matière +
+  énergétique + réemploi) et % de l'entrée PAP, coût avant CPTP, gain.
+- **Export Excel** : une feuille par mois (une ligne par pesée sous chaque
+  filière, jours en colonnes, puis le bilan) et une feuille SYNTHESE pour
+  l'année. Fichiers dans `<données>/synthese/`.
+
 ## Services externes
 
 Onglet **Externes** : les sorties gérées par un service externe (Bois,
