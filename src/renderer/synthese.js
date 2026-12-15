@@ -1,6 +1,6 @@
 'use strict';
 
-/* global S, M, h, icon, call, api, toast, siteProfil, SyntheseCalcul */
+/* global S, M, SVC, h, icon, call, api, toast, siteProfil, SyntheseCalcul */
 // Onglet « Synthèse » : tonnages par filière repris de la saisie et de l'onglet
 // Externes, prix, coûts, valorisation et gain, par mois ou pour l'année.
 // L'entrée PAP et les prestataires extérieurs se saisissent à la main chaque mois.
@@ -121,10 +121,17 @@ function vueSyntheseMois(r) {
       h('td', { class: `num${f.cout < 0 ? ' recette' : ''}` }, synE(f.cout)),
       h('td', { class: 'num' }, synP(f.part))));
     if (ouvert) {
+      // Une carte par jour (jour du service : une nuit reste sur le jour où elle a commencé),
+      // une ligne par pesée avec son service, le total du jour en bas.
+      const origine = (o) => (o === 'externes' ? 'Externes' : (SVC[o] ? SVC[o].label : o || ''));
       lignes.push(h('tr', { class: 'syn-detail' }, h('td', { colSpan: 6 }, h('div', { class: 'syn-jours' }, dates.map((d) => {
-        const p = f.jours[d];
-        return h('span', {}, h('em', {}, `${jourTxt(d)} : `), p.length > 1 ? `${p.map(fmt3).join(' + ')} = ${fmt3(p.reduce((a, b) => a + b, 0))}` : fmt3(p[0]));
-      })))));
+        const p = (f.detail && f.detail[d]) || f.jours[d].map((t2) => ({ t: t2 }));
+        const total = p.reduce((a, x) => a + x.t, 0);
+        return h('div', { class: 'syn-jour' },
+          h('div', { class: 'syn-jour-date' }, jourTxt(d)),
+          p.map((x) => h('div', { class: 'syn-pesee' }, h('span', {}, fmt3(x.t)), x.origine ? h('small', { class: `o-${x.origine}` }, origine(x.origine)) : null)),
+          p.length > 1 ? h('div', { class: 'syn-jour-total' }, h('span', {}, fmt3(total)), h('small', {}, `${p.length} pesées`)) : null);
+      }), h('div', { class: 'syn-jour syn-jour-mois' }, h('div', { class: 'syn-jour-date' }, 'Mois'), h('div', { class: 'syn-jour-total' }, h('span', {}, fmt3(f.tonnage)), h('small', {}, `${dates.length} jours`)))))));
     }
   }
   // Prestataires extérieurs : saisis à la main, en rouge.

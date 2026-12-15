@@ -807,6 +807,11 @@ test('synthèse : tonnages par filière (saisie + Externes), coûts, valorisatio
   assert.equal(r.coutAvant, 20 * 250);
   assert.equal(r.gain, r.coutAvant - r.coutReel);
   assert.deepEqual(r.nonReliees, [{ nom: 'Sport', tonnage: 0.5 }]);
+  assert.deepEqual(f('enf').detail['2026-11-02'], [{ t: 4.2, origine: 'matin' }, { t: 3.96, origine: 'matin' }]);
+  // Nuit : la pesée reste sur le jour où le service a commencé, même après minuit.
+  const nuit = M.normalize({ sorties: { DIB: { nb: 1, tonnage: 2 } } }, '2026-11-30', 'nuit');
+  const rn = SC.calculerMois(M, { mois: '2026-11', jours: [{ date: '2026-11-30', services: { nuit } }], externes: [], config, donnees: { pap: null, prestataires: [] }, site });
+  assert.deepEqual(rn.filieres.find((x) => x.id === 'enf').detail, { '2026-11-30': [{ t: 2, origine: 'nuit' }] });
   const an = SC.cumuler([r, r]);
   assert.equal(an.sorties, 36.32);
   assert.equal(an.pap, 40);

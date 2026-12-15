@@ -33,17 +33,20 @@
 
   // jours : [{ date, services: { id: service } }] du mois ; externes : toutes les pesées.
   function calculerMois(M, { mois, jours, externes, config, donnees, site }) {
-    const filieres = config.filieres.map((f) => ({ ...f, prixMois: prixDuMois(f, mois), tonnage: 0, jours: {}, sources: new Set(), attente: 0 }));
+    const filieres = config.filieres.map((f) => ({ ...f, prixMois: prixDuMois(f, mois), tonnage: 0, jours: {}, detail: {}, sources: new Set(), attente: 0 }));
     const parId = new Map(filieres.map((f) => [f.id, f]));
     const corr = new Map(Object.entries(config.correspondances).map(([m, id]) => [cle(m), id]));
     const nonReliees = new Map(); // matière sans filière → tonnage
-    const poser = (nom, date, pesees, source) => {
+    // `date` : jour du service (une nuit commencée le lundi reste le lundi, même pesée à 2 h).
+    // `origine` : service de la saisie (matin, apresmidi, nuit) ou « Externes ».
+    const poser = (nom, date, pesees, source, origine) => {
       const f = parId.get(corr.get(cle(nom)));
       const t = pesees.reduce((a, b) => a + b, 0);
       if (!f) { if (t) nonReliees.set(nom, rond((nonReliees.get(nom) || 0) + t)); return; }
       f.sources.add(source);
       if (!pesees.length) return;
       (f.jours[date] = f.jours[date] || []).push(...pesees);
+      (f.detail[date] = f.detail[date] || []).push(...pesees.map((t2) => ({ t: t2, origine })));
       f.tonnage += t;
     };
     const lesPesees = (d) => {
@@ -53,7 +56,7 @@
     // Saisie : sorties pesées (les services externes sont pesés dans l'onglet Externes).
     const enlevements = new Map(); // date|matière externe → nb
     for (const j of jours) {
-      for (const s of Object.values(j.services || {})) {
+      for (const [svc, s] of Object.entries(j.services || {})) {
         if (!s) continue;
         for (const r of M.allSorties(s, site)) {
           const nom = r.nom || 'Sortie ponctuelle';
@@ -61,7 +64,7 @@
             if (r.data.nb > 0) enlevements.set(`${j.date}|${cle(nom)}`, nom);
             continue;
           }
-          poser(nom, j.date, lesPesees(r.data), `${nom} (saisie)`);
+          poser(nom, j.date, lesPesees(r.data), `${nom} (saisie)`, svc);
         }
       }
     }
@@ -70,7 +73,7 @@
     for (const e of externes || []) {
       if (!String(e.date).startsWith(mois)) continue;
       pesesExt.add(`${e.date}|${cle(e.matiere)}`);
-      poser(e.matiere, e.date, lesPesees(e), `${e.matiere} (Externes)`);
+      poser(e.matiere, e.date, lesPesees(e), `${e.matiere} (Externes)`, 'externes');
     }
     for (const [k, nom] of enlevements) {
       if (pesesExt.has(k)) continue;

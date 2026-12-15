@@ -152,7 +152,7 @@ function ouvrirPesee(e) {
   const dlg = h('dialog', { class: 'plan-fusion ext-dialog' }, h('div', { class: 'dialog-body' },
     h('h2', {}, e.id ? 'Modifier la pesée' : 'Pesée d\'un service externe'),
     h('datalist', { id: 'ext-matieres' }, noms.map((n) => h('option', { value: n }))),
-    h('div', { class: 'ext-form' }, champ('Date de l\'enlèvement', date), champ('Matière', matiere), champ(`Nombre de ${M.uniteExterne(e.matiere || noms[0])}`, nb), champ('Poids (T)', poids), champ('N° de bon', bon), champ('Commentaire', com)),
+    h('div', { class: 'ext-form' }, champ('Date de l\'enlèvement (jour du service : une nuit reste sur le jour où elle a commencé)', date), champ('Matière', matiere), champ(`Nombre de ${M.uniteExterne(e.matiere || noms[0])}`, nb), champ('Poids (T)', poids), champ('N° de bon', bon), champ('Commentaire', com)),
     h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }),
       h('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Annuler'),
       h('button', { class: 'btn primary', onclick: async () => {
