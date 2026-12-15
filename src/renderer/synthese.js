@@ -124,14 +124,22 @@ function vueSyntheseMois(r) {
       // Une carte par jour (jour du service : une nuit reste sur le jour où elle a commencé),
       // une ligne par pesée avec son service, le total du jour en bas.
       const origine = (o) => (o === 'externes' ? 'Externes' : (SVC[o] ? SVC[o].label : o || ''));
+      const couleur = (o) => (o === 'externes' ? '#2f9e44' : (SVC[o] && SVC[o].couleur) || '#64748b');
+      const jourNom = (iso) => new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(M.parseISODate(iso)).replace('.', '');
       lignes.push(h('tr', { class: 'syn-detail' }, h('td', { colSpan: 6 }, h('div', { class: 'syn-jours' }, dates.map((d) => {
         const p = (f.detail && f.detail[d]) || f.jours[d].map((t2) => ({ t: t2 }));
         const total = p.reduce((a, x) => a + x.t, 0);
-        return h('div', { class: 'syn-jour' },
-          h('div', { class: 'syn-jour-date' }, jourTxt(d)),
-          p.map((x) => h('div', { class: 'syn-pesee' }, h('span', {}, fmt3(x.t)), x.origine ? h('small', { class: `o-${x.origine}` }, origine(x.origine)) : null)),
-          p.length > 1 ? h('div', { class: 'syn-jour-total' }, h('span', {}, fmt3(total)), h('small', {}, `${p.length} pesées`)) : null);
-      }), h('div', { class: 'syn-jour syn-jour-mois' }, h('div', { class: 'syn-jour-date' }, 'Mois'), h('div', { class: 'syn-jour-total' }, h('span', {}, fmt3(f.tonnage)), h('small', {}, `${dates.length} jours`)))))));
+        const we = [0, 6].includes(M.parseISODate(d).getDay());
+        return h('div', { class: `syn-jour${we ? ' we' : ''}`, style: { '--tc': `var(--syn-${t.cls})` } },
+          h('div', { class: 'syn-jour-date' }, h('b', {}, String(Number(d.slice(8)))), h('span', {}, jourNom(d))),
+          h('div', { class: 'syn-pesees' }, p.map((x) => h('div', { class: 'syn-pesee' },
+            h('span', { class: 'v' }, fmt3(x.t), h('i', {}, ' T')),
+            x.origine ? h('span', { class: 'syn-svc', style: { '--c': couleur(x.origine) } }, origine(x.origine)) : null))),
+          h('div', { class: 'syn-jour-total' }, h('span', {}, fmt3(total), h('i', {}, ' T')), h('small', {}, p.length > 1 ? `${p.length} pesées` : '1 pesée')));
+      }), h('div', { class: 'syn-jour syn-jour-mois', style: { '--tc': `var(--syn-${t.cls})` } },
+        h('div', { class: 'syn-jour-date' }, h('b', {}, 'Mois')),
+        h('div', { class: 'syn-mois-total' }, fmt3(f.tonnage), h('i', {}, ' T')),
+        h('small', {}, `${dates.length} jours · ${Object.values(f.jours).reduce((a, x) => a + x.length, 0)} pesées`))))));
     }
   }
   // Prestataires extérieurs : saisis à la main, en rouge.

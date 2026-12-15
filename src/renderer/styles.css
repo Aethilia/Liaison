@@ -864,16 +864,26 @@ dialog.ext-dialog { width: min(560px, 94vw); }
 .syn-cat.enf { background: #eef1f5; color: #64748b; }
 .syn-cat.ext { background: #fff; color: #c92a2a; border: 1px solid #f5c2bd; }
 .syn-detail td { background: #fafbfc; }
-.syn-jours { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; padding: 4px 0; font-variant-numeric: tabular-nums; }
-.syn-jour { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
-.syn-jour-date { font-size: 11.5px; font-weight: 800; color: var(--muted); text-transform: capitalize; border-bottom: 1px solid #eef1f5; padding-bottom: 3px; margin-bottom: 2px; }
-.syn-pesee { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 13px; }
-.syn-pesee small { font-size: 10px; font-weight: 700; color: var(--muted); }
-.syn-pesee small.o-nuit { color: #24324a; }
-.syn-pesee small.o-externes { color: #2f9e44; }
-.syn-jour-total { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; border-top: 1px dashed var(--line); margin-top: 2px; padding-top: 3px; font-weight: 800; font-size: 13px; }
+:root { --syn-mat: #1c5d99; --syn-ene: #e8590c; --syn-ree: #2f9e44; --syn-enf: #64748b; }
+.syn-detail td { background: linear-gradient(#f4f6fa, #f8f9fb); padding: 10px 12px 12px; }
+.syn-jours { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; font-variant-numeric: tabular-nums; }
+.syn-jour { background: #fff; border-radius: 12px; padding: 8px 10px 0; display: flex; flex-direction: column; box-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 2px 8px rgb(15 23 42 / .05); border-top: 3px solid var(--tc); overflow: hidden; }
+.syn-jour.we { background: #fbfaf7; }
+.syn-jour-date { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+.syn-jour-date b { font-size: 20px; font-weight: 800; line-height: 1; color: var(--text); }
+.syn-jour-date span { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.syn-jour.we .syn-jour-date span { color: #b35c00; }
+.syn-pesees { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; }
+.syn-pesee { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+.syn-pesee .v { font-weight: 600; }
+.syn-pesee i, .syn-jour-total i, .syn-mois-total i { font-style: normal; font-size: .8em; color: var(--muted); font-weight: 600; }
+.syn-svc { font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 7px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, white); white-space: nowrap; }
+.syn-jour-total { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: auto -10px 0; padding: 6px 10px; background: color-mix(in srgb, var(--tc) 9%, white); font-weight: 800; font-size: 13.5px; color: color-mix(in srgb, var(--tc) 80%, black); }
 .syn-jour-total small { font-weight: 600; font-size: 10.5px; color: var(--muted); }
-.syn-jour-mois { background: var(--head); }
+.syn-jour-mois { background: color-mix(in srgb, var(--tc) 8%, white); padding-bottom: 10px; justify-content: flex-start; }
+.syn-jour-mois .syn-jour-date b { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.syn-mois-total { font-size: 20px; font-weight: 800; color: color-mix(in srgb, var(--tc) 85%, black); }
+.syn-jour-mois small { font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
 tr.syn-ext td { background: #fdecea; }
 tr.syn-ext td:first-child { box-shadow: inset 4px 0 0 #c92a2a; }
 tr.syn-ext td small { color: #b42318 !important; }
